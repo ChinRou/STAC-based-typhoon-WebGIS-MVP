@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual env
+.venv/
+
+# OS
+.DS_Store
+
+# Data (非常重要)
+*.zarr/
+*.tif
+*.tiff
+*.gpkg
+*.geojson
+
+# Event data folders
+Gaemi/
+KONG-REY/
+Krathon/
+Usagi/
+
+# logs
+*.log

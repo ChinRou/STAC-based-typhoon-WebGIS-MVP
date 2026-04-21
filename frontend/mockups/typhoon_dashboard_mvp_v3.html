@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typhoon Landslide Dashboard MVP</title>
+  <style>
+    :root {
+      --bg: #1e1e1e;
+      --bg-soft: #262626;
+      --bg-panel: rgba(38, 38, 38, 0.88);
+      --bg-card: rgba(50, 50, 50, 0.72);
+      --line: rgba(247, 147, 30, 0.24);
+      --text: #f3f3f3;
+      --muted: #bcbcbc;
+      --accent: #f7931e;
+      --accent-soft: #f9be70;
+      --accent-strong: #ed6a11;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Inter", "Noto Sans TC", Arial, sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, #2f2f2f 0%, #1f1f1f 45%, #171717 100%);
+      min-height: 100vh;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 340px;
+      gap: 14px;
+      height: 100vh;
+      padding: 14px;
+    }
+
+    .panel, .map-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .panel { padding: 18px; overflow: auto; }
+    .left-panel, .right-panel { height: calc(100vh - 28px); }
+
+    .title {
+      margin: 0 0 8px;
+      font-size: 28px;
+      letter-spacing: 0.08em;
+      font-weight: 300;
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .section {
+      margin-bottom: 22px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid rgba(249, 190, 112, 0.12);
+    }
+    .section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+
+    .section h2 {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .event-list, .chip-grid { display: grid; gap: 10px; }
+
+    .event-card {
+      background: linear-gradient(180deg, rgba(50,50,50,.84), rgba(30,30,30,.92));
+      border: 1px solid rgba(249,190,112,.15);
+      border-radius: 16px;
+      padding: 14px;
+      cursor: pointer;
+      transition: .2s ease;
+    }
+
+    .event-card.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px rgba(247, 147, 30, 0.3), 0 0 0 3px rgba(247, 147, 30, 0.08);
+    }
+
+    .event-name { font-size: 18px; margin-bottom: 6px; }
+    .event-meta { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    .chip-grid { grid-template-columns: repeat(2, 1fr); }
+
+    .chip, .seg-btn, .mini-btn, .select-like {
+      border: 1px solid rgba(247,147,30,.28);
+      border-radius: 12px;
+      background: rgba(38, 38, 38, 0.75);
+      color: var(--text);
+      padding: 11px 12px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .chip.active, .seg-btn.active, .mini-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .select-like {
+      text-align: left;
+      color: var(--muted);
+      position: relative;
+    }
+
+    .select-like::after {
+      content: "▾";
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--accent-soft);
+    }
+
+    .map-card {
+      position: relative;
+      min-height: 0;
+      overflow: hidden;
+      height: calc(100vh - 28px);
+    }
+
+    .map-area {
+      position: absolute;
+      inset: 0;
+      border-radius: 24px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 54% 44%, rgba(237,106,17,0.55), transparent 20%),
+        radial-gradient(circle at 44% 58%, rgba(247,147,30,0.48), transparent 18%),
+        radial-gradient(circle at 66% 34%, rgba(249,190,112,0.28), transparent 14%),
+        linear-gradient(180deg, rgba(10,10,10,.05), rgba(0,0,0,.34)),
+        linear-gradient(135deg, #242424 0%, #171717 100%);
+    }
+
+    .terrain {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 20% 24%, rgba(255,255,255,.07), transparent 17%),
+        radial-gradient(circle at 72% 70%, rgba(255,255,255,.05), transparent 14%),
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: auto, auto, 52px 52px, 52px 52px;
+      opacity: 0.34;
+    }
+
+    .boundary {
+      position: absolute;
+      inset: 9% 12% 14% 12%;
+      border: 1.5px solid rgba(249,190,112,.42);
+      border-radius: 40% 34% 39% 34% / 31% 34% 30% 35%;
+    }
+
+    .landslide {
+      position: absolute;
+      border: 2px solid #ff62c8;
+      background: rgba(255, 98, 200, 0.14);
+      clip-path: polygon(15% 17%, 71% 4%, 93% 40%, 76% 90%, 23% 96%, 3% 58%);
+    }
+
+    .landslide.selected {
+      border-color: #ffd34f;
+      background: rgba(247,147,30,.24);
+      box-shadow: 0 0 0 3px rgba(247,147,30,.16);
+    }
+
+    .map-topbar, .floating-box, .legend, .scale-bar, .zoom-box {
+      position: absolute;
+      background: rgba(30, 30, 30, 0.82);
+      border: 1px solid rgba(249,190,112,.18);
+      border-radius: 16px;
+      backdrop-filter: blur(8px);
+    }
+
+    .map-topbar {
+      top: 18px;
+      left: 18px;
+      padding: 14px 16px;
+      min-width: 240px;
+    }
+
+    .map-topbar strong { display: block; color: var(--accent); font-size: 16px; margin-bottom: 8px; }
+    .map-topbar span { color: var(--muted); font-size: 13px; }
+
+    .floating-box {
+      top: 24px;
+      right: 24px;
+      width: 190px;
+      padding: 14px;
+    }
+
+    .floating-box h3 {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-size: 13px;
+      letter-spacing: .06em;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .switch {
+      width: 38px;
+      height: 20px;
+      background: #5a5a5a;
+      border-radius: 999px;
+      position: relative;
+    }
+
+    .switch.on { background: rgba(247,147,30,.85); }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: white;
+    }
+    .switch.on::after { left: 21px; }
+
+    .zoom-box {
+      left: 18px;
+      top: 44%;
+      transform: translateY(-50%);
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+    }
+
+    .zoom-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(249,190,112,.18);
+      color: white;
+      font-size: 24px;
+      background: rgba(50,50,50,.5);
+    }
+
+    .legend {
+      left: 18px;
+      bottom: 18px;
+      padding: 14px 16px;
+      width: 290px;
+    }
+
+    .legend-title { margin-bottom: 10px; font-size: 14px; }
+    .legend-bar {
+      height: 20px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2a4b8d, #3383a7, #6aa24f, #d08d17, #d65b2b, #7b5f58);
+      margin-bottom: 8px;
+    }
+
+    .legend-labels {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .scale-bar {
+      right: 18px;
+      bottom: 18px;
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+
+    .scale-line {
+      width: 110px;
+      height: 10px;
+      margin-top: 6px;
+      border-bottom: 3px solid rgba(255,255,255,.82);
+      border-left: 2px solid rgba(255,255,255,.82);
+      border-right: 2px solid rgba(255,255,255,.82);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      background: rgba(50,50,50,.55);
+      border: 1px solid rgba(249,190,112,.12);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .stat-value { font-size: 20px; color: var(--text); }
+
+    .info-block {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(249,190,112,.1);
+    }
+    .info-block:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px 18px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .kv div:nth-child(odd) { color: var(--muted); }
+    .kv div:nth-child(even) { color: var(--text); }
+
+    .chart-wrap {
+      margin-top: 10px;
+      background: rgba(38,38,38,.7);
+      border: 1px solid rgba(249,190,112,.14);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    svg { display: block; width: 100%; }
+
+    .timeline-card {
+      grid-column: 2 / 4;
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      gap: 18px;
+      padding: 18px 20px;
+      align-items: stretch;
+    }
+
+    .timeline-main { display: flex; flex-direction: column; gap: 18px; }
+    .timeline-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .mini-btn { min-width: 54px; padding: 12px 14px; }
+    .speed { width: 82px; }
+
+    .current-time {
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 700;
+      margin-left: 8px;
+    }
+
+    .timeline-track-wrap { padding: 8px 4px 0; }
+    .track {
+      position: relative;
+      height: 4px;
+      background: rgba(255,255,255,.2);
+      border-radius: 999px;
+      margin: 18px 0 12px;
+    }
+
+    .progress {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 72%;
+      background: linear-gradient(90deg, rgba(255,255,255,.75), var(--accent));
+      border-radius: inherit;
+    }
+
+    .thumb, .marker {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .thumb {
+      left: 72%;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(247,147,30,.16);
+    }
+
+    .marker {
+      left: 82%;
+      width: 2px;
+      height: 32px;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .marker-label {
+      position: absolute;
+      left: 82%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      color: var(--accent);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .ticks {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .window-card {
+      border-left: 1px solid rgba(249,190,112,.12);
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .window-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .toolbar-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .toolbar-card {
+      background: rgba(50,50,50,.5);
+      border: 1px solid rgba(249,190,112,.12);
+      border-radius: 16px;
+      padding: 14px;
+    }
+
+    .toolbar-card h3 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--accent);
+      letter-spacing: .06em;
+    }
+
+    .timeline-compact {
+      display: grid;
+      gap: 12px;
+    }
+
+    .play-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .play-row .mini-btn { min-width: 48px; }
+
+    .map-bottom-panel {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .timeline-overlay {
+      width: min(760px, 100%);
+      padding: 14px 16px;
+      background: rgba(24,24,24,.86);
+      border: 1px solid rgba(249,190,112,.18);
+      border-radius: 18px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+
+    .timeline-overlay .timeline-controls {
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .timeline-overlay .current-time {
+      margin-left: 0;
+    }
+
+    @media (max-width: 1280px) {
+      .app {
+        grid-template-columns: 250px minmax(0, 1fr) 300px;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .app {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .left-panel, .right-panel, .map-card {
+        height: auto;
+        min-height: auto;
+      }
+      .map-card { min-height: 62vh; }
+      .map-bottom-panel {
+        position: static;
+        padding: 14px;
+      }
+      .timeline-overlay {
+        width: 100%;
+      }
+      .floating-box {
+        width: 170px;
+      }
+      .legend {
+        width: 240px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel left-panel">
+      <h1 class="title">Typhoon<br>Analysis MVP</h1>
+      <p class="subtitle">左側為事件與圖層控制，中央為主地圖視窗，右側改為分析與播放功能欄位，讓畫面結構更清楚。</p>
+
+      <section class="section">
+        <h2>EVENTS</h2>
+        <div class="event-list">
+          <div class="event-card active">
+            <div class="event-name">Gaemi</div>
+            <div class="event-meta">2024-07-24 ~ 07-26<br>Landslides: 182</div>
+          </div>
+          <div class="event-card">
+            <div class="event-name">KONG-REY</div>
+            <div class="event-meta">2024-10-30 ~ 11-02<br>Landslides: 96</div>
+          </div>
+          <div class="event-card">
+            <div class="event-name">Krathon</div>
+            <div class="event-meta">2024-10-02 ~ 10-04<br>Landslides: 128</div>
+          </div>
+          <div class="event-card">
+            <div class="event-name">Usagi</div>
+            <div class="event-meta">2024-11-12 ~ 11-13<br>Landslides: 85</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>LAYERS</h2>
+        <div class="chip-grid">
+          <div class="chip active">MAXDBZ</div>
+          <div class="chip">VIL</div>
+          <div class="chip">REFL</div>
+          <div class="chip">QPE</div>
+          <div class="chip">RAIN</div>
+          <div class="chip">ADMIN</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>DISPLAY MODE</h2>
+        <div class="seg-group">
+          <div class="seg-btn active">Heatmap</div>
+          <div class="seg-btn">Contour</div>
+          <div class="seg-btn">Class</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>LANDSLIDE STYLE</h2>
+        <div class="select-like">By Area (m²)</div>
+      </section>
+    </aside>
+
+    <main class="map-card">
+      <div class="map-area">
+        <div class="terrain"></div>
+        <div class="boundary"></div>
+
+        <div class="landslide" style="top:34%;left:27%;width:66px;height:42px;"></div>
+        <div class="landslide selected" style="top:36%;left:56%;width:96px;height:72px;"></div>
+        <div class="landslide" style="top:56%;left:34%;width:70px;height:56px;"></div>
+        <div class="landslide" style="top:60%;left:51%;width:46px;height:36px;"></div>
+        <div class="landslide" style="top:46%;left:45%;width:58px;height:44px;"></div>
+        <div class="landslide" style="top:63%;left:43%;width:32px;height:28px;"></div>
+
+        <div class="map-topbar">
+          <strong>Gaemi</strong>
+          <span>2024-07-24 18:00 (UTC+8)</span>
+        </div>
+
+        <div class="floating-box">
+          <h3>LAYERS</h3>
+          <div class="toggle-row"><span>Radar</span><div class="switch on"></div></div>
+          <div class="toggle-row"><span>Landslide</span><div class="switch on"></div></div>
+          <div class="toggle-row"><span>Admin Boundary</span><div class="switch on"></div></div>
+          <div class="toggle-row"><span>Hillshade</span><div class="switch"></div></div>
+        </div>
+
+        <div class="zoom-box">
+          <div class="zoom-btn">+</div>
+          <div class="zoom-btn">−</div>
+          <div class="zoom-btn">⌖</div>
+        </div>
+
+        <div class="legend">
+          <div class="legend-title">MAXDBZ (dBZ)</div>
+          <div class="legend-bar"></div>
+          <div class="legend-labels"><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span></div>
+        </div>
+
+        <div class="scale-bar">
+          20 km
+          <div class="scale-line"></div>
+        </div>
+
+        <div class="map-bottom-panel">
+          <div class="timeline-overlay">
+            <div class="timeline-controls">
+              <div class="play-row">
+                <div class="mini-btn active">▶</div>
+                <div class="mini-btn">◀</div>
+                <div class="mini-btn">▶▶</div>
+                <div class="mini-btn speed">1x</div>
+              </div>
+              <div class="current-time">2024-07-24 18:00 (UTC+8)</div>
+            </div>
+            <div class="timeline-track-wrap">
+              <div class="track">
+                <div class="progress"></div>
+                <div class="thumb"></div>
+                <div class="marker"></div>
+                <div class="marker-label">Landslide Time</div>
+              </div>
+              <div class="ticks">
+                <span>-24h</span>
+                <span>-18h</span>
+                <span>-12h</span>
+                <span>-6h</span>
+                <span>0h</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="panel right-panel">
+      <section class="section">
+        <h2>EVENT SUMMARY</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Active Event</div>
+            <div class="stat-value">Gaemi</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Landslides</div>
+            <div class="stat-value">182</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Focus Region</div>
+            <div class="stat-value">南投</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Time Step</div>
+            <div class="stat-value">10 min</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>ANALYSIS TOOLS</h2>
+        <div class="toolbar-grid">
+          <div class="toolbar-card">
+            <h3>TEMPORAL WINDOW</h3>
+            <div class="window-group">
+              <div class="mini-btn active">6h</div>
+              <div class="mini-btn">12h</div>
+              <div class="mini-btn">24h</div>
+            </div>
+          </div>
+
+          <div class="toolbar-card">
+            <h3>PLAYBACK</h3>
+            <div class="timeline-compact">
+              <div class="play-row">
+                <div class="mini-btn active">▶</div>
+                <div class="mini-btn">◀</div>
+                <div class="mini-btn">▶▶</div>
+                <div class="mini-btn speed">1x</div>
+              </div>
+              <div class="track">
+                <div class="progress"></div>
+                <div class="thumb"></div>
+                <div class="marker"></div>
+                <div class="marker-label">Landslide Time</div>
+              </div>
+              <div class="ticks">
+                <span>-24h</span>
+                <span>-18h</span>
+                <span>-12h</span>
+                <span>-6h</span>
+                <span>0h</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>SELECTED LANDSLIDE</h2>
+        <div class="kv">
+          <div>ID</div><div>LS-20240724-089</div>
+          <div>Area</div><div>128,540 m²</div>
+          <div>Time</div><div>2024-07-24 17:30</div>
+          <div>Location</div><div>南投縣 信義鄉</div>
+          <div>Slope</div><div>28.6°</div>
+          <div>Elevation</div><div>862 m</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>TIME SERIES</h2>
+        <div class="select-like">MAXDBZ</div>
+        <div class="chart-wrap">
+          <svg viewBox="0 0 260 150" aria-label="time series chart">
+            <line x1="20" y1="125" x2="240" y2="125" stroke="rgba(255,255,255,.25)" />
+            <line x1="20" y1="20" x2="20" y2="125" stroke="rgba(255,255,255,.25)" />
+            <line x1="170" y1="18" x2="170" y2="125" stroke="rgba(249,190,112,.35)" stroke-dasharray="5 5" />
+            <polyline fill="none" stroke="#f7931e" stroke-width="3" points="20,116 35,112 50,111 65,97 80,103 95,75 110,82 125,58 140,73 155,49 170,33 185,70 200,79 215,61 230,86 240,82"/>
+            <text x="8" y="24" fill="#bcbcbc" font-size="12">dBZ</text>
+            <text x="160" y="16" fill="#f9be70" font-size="12">-6h</text>
+            <text x="20" y="143" fill="#bcbcbc" font-size="12">-24h</text>
+            <text x="225" y="143" fill="#bcbcbc" font-size="12">0h</text>
+          </svg>
+        </div>
+      </section>
+    </aside>
+  </div>
+</body>
+</html>

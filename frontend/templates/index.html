@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typhoon Landslide Dashboard MVP</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="panel left-panel">
+      <h1 class="title">Typhoon<br />Analysis MVP</h1>
+      <p class="subtitle">
+        左側為事件與圖層控制，中央為主地圖視窗，右側為資訊與播放控制。地圖保持為畫面主體。
+      </p>
+
+      <section class="section">
+        <h2>EVENTS</h2>
+        <div id="event-list" class="event-list"></div>
+      </section>
+
+      <section class="section">
+        <h2>LAYERS</h2>
+        <div id="raster-list" class="chip-grid"></div>
+      </section>
+
+      <section class="section">
+        <h2>DISPLAY MODE</h2>
+        <div class="seg-group" id="display-modes">
+          <button class="seg-btn active" type="button" data-mode="heatmap">Heatmap</button>
+          <button class="seg-btn" type="button" data-mode="contour">Contour</button>
+          <button class="seg-btn" type="button" data-mode="class">Class</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>LANDSLIDE STYLE</h2>
+        <div class="select-like">By Area (ha)</div>
+      </section>
+    </aside>
+
+    <main class="map-card">
+      <div class="map-area">
+        <div class="terrain"></div>
+        <div class="boundary"></div>
+        <div id="map"></div>
+
+        <div class="map-topbar">
+          <strong id="map-event-name">Loading</strong>
+          <span id="map-timestamp">Waiting for data</span>
+        </div>
+
+        <div class="floating-box">
+          <h3>LAYERS</h3>
+          <div class="toggle-row">
+            <span>Radar</span>
+            <button id="toggle-raster" class="switch on" type="button" aria-label="Toggle radar layer"></button>
+          </div>
+          <div class="toggle-row">
+            <span>Landslide</span>
+            <button id="toggle-landslides" class="switch on" type="button" aria-label="Toggle landslide layer"></button>
+          </div>
+          <div class="toggle-row">
+            <span>Admin Boundary</span>
+            <button class="switch on" type="button" aria-label="Administrative boundary enabled" disabled></button>
+          </div>
+          <div class="toggle-row">
+            <span>Hillshade</span>
+            <button class="switch" type="button" aria-label="Hillshade unavailable" disabled></button>
+          </div>
+        </div>
+
+        <div class="zoom-box">
+          <button id="zoom-in" class="zoom-btn" type="button" aria-label="Zoom in">+</button>
+          <button id="zoom-out" class="zoom-btn" type="button" aria-label="Zoom out">−</button>
+          <button id="zoom-fit" class="zoom-btn" type="button" aria-label="Fit to event">⌖</button>
+        </div>
+
+        <div class="legend">
+          <div id="legend-title" class="legend-title">Loading raster</div>
+          <div id="legend-bar" class="legend-bar"></div>
+          <div id="legend-labels" class="legend-labels">
+            <span>0</span>
+            <span>25</span>
+            <span>50</span>
+            <span>75</span>
+            <span>100</span>
+          </div>
+        </div>
+
+        <div class="scale-bar">
+          Main Event View
+          <div class="scale-line"></div>
+        </div>
+
+        <div id="map-status" class="map-status hidden"></div>
+      </div>
+    </main>
+
+    <aside class="panel right-panel">
+      <section class="section">
+        <h2>EVENT SUMMARY</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Active Event</div>
+            <div id="summary-event" class="stat-value">-</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Landslides</div>
+            <div id="summary-landslides" class="stat-value">-</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Focus Region</div>
+            <div id="summary-region" class="stat-value">Taiwan</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Time Step</div>
+            <div id="summary-step" class="stat-value">-</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>ANALYSIS TOOLS</h2>
+        <div class="toolbar-grid">
+          <div class="toolbar-card">
+            <h3>TEMPORAL WINDOW</h3>
+            <div class="window-group">
+              <button class="mini-btn active" type="button">6h</button>
+              <button class="mini-btn" type="button">12h</button>
+              <button class="mini-btn" type="button">24h</button>
+            </div>
+          </div>
+
+          <div class="toolbar-card">
+            <h3>PLAYBACK</h3>
+            <div class="timeline-compact">
+              <div class="play-row">
+                <button id="play-btn" class="mini-btn active" type="button">▶</button>
+                <button id="pause-btn" class="mini-btn" type="button">❚❚</button>
+                <button id="prev-btn" class="mini-btn" type="button">◀</button>
+                <button id="next-btn" class="mini-btn" type="button">▶</button>
+              </div>
+              <label class="slider-label" for="time-slider">Current Timestamp</label>
+              <input id="time-slider" class="time-slider" type="range" min="0" max="0" value="0" step="1" />
+              <div class="ticks">
+                <span id="tick-start">Start</span>
+                <span id="tick-mid">Mid</span>
+                <span id="tick-end">End</span>
+              </div>
+              <div id="current-time" class="current-time">No timestamp loaded</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>SELECTED LANDSLIDE</h2>
+        <div id="landslide-empty" class="empty-state">Click a landslide polygon on the map to inspect its attributes.</div>
+        <div id="landslide-details" class="kv hidden"></div>
+      </section>
+
+      <section class="section">
+        <h2>TIME SERIES</h2>
+        <div id="timeseries-layer" class="select-like">Loading layer</div>
+        <div class="chart-wrap">
+          <svg viewBox="0 0 260 150" aria-label="time series chart">
+            <line x1="20" y1="125" x2="240" y2="125" stroke="rgba(255,255,255,.25)" />
+            <line x1="20" y1="20" x2="20" y2="125" stroke="rgba(255,255,255,.25)" />
+            <line x1="170" y1="18" x2="170" y2="125" stroke="rgba(249,190,112,.35)" stroke-dasharray="5 5" />
+            <polyline id="chart-line" fill="none" stroke="#f7931e" stroke-width="3" points="20,116 35,112 50,111 65,97 80,103 95,75 110,82 125,58 140,73 155,49 170,33 185,70 200,79 215,61 230,86 240,82" />
+            <text x="8" y="24" fill="#bcbcbc" font-size="12">Index</text>
+            <text x="160" y="16" fill="#f9be70" font-size="12">Current</text>
+            <text x="20" y="143" fill="#bcbcbc" font-size="12">Start</text>
+            <text x="225" y="143" fill="#bcbcbc" font-size="12">End</text>
+          </svg>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
